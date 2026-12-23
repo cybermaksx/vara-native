@@ -269,9 +269,10 @@ fn masks_in(words: &[u16]) -> Vec<(usize, usize)> {
 }
 
 #[test]
+#[ignore = "reads the real VARA table files: set VARA_DIR and run cargo test -- --include-ignored"]
 fn real_files_hold_one_mask_per_psk_level() {
     for bw in ALL {
-        let Some(dir) = std::env::var_os("VARA_DIR").map(PathBuf::from) else { return };
+        let Some(dir) = std::env::var_os("VARA_DIR").map(PathBuf::from) else { panic!("VARA_DIR is not set") };
         let words = parse(bw, &std::fs::read(dir.join(bw.file_name())).unwrap()).unwrap().words;
         let found = masks_in(&words);
         let predicted: Vec<_> = psk_levels(bw).map(|l| (l.frame_cells().unwrap(), l.pilots().unwrap())).collect();

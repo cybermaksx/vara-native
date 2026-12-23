@@ -182,9 +182,10 @@ fn frame_map_rejects_mismatched_records() {
 }
 
 #[test]
+#[ignore = "reads the real VARA table files: set VARA_DIR and run cargo test -- --include-ignored"]
 fn real_frame_maps_hold_the_level_pilots() {
     for bw in ALL {
-        let Some(dir) = std::env::var_os("VARA_DIR").map(PathBuf::from) else { return };
+        let Some(dir) = std::env::var_os("VARA_DIR").map(PathBuf::from) else { panic!("VARA_DIR is not set") };
         let records = parse(bw, &std::fs::read(dir.join(bw.file_name())).unwrap()).unwrap().records().unwrap();
         for (l, r) in levels(bw).iter().zip(&records).filter(|(l, _)| l.ofdm_bins().is_some()) {
             let m = FrameMap::from_record(l, r).unwrap();
@@ -197,9 +198,10 @@ fn real_frame_maps_hold_the_level_pilots() {
 // Every PSK/QAM level, not only OFDM: pilot symbols are the record's pilot positions, and
 // cells minus the reference symbol minus pilots are the level's data cells (QAM: see below).
 #[test]
+#[ignore = "reads the real VARA table files: set VARA_DIR and run cargo test -- --include-ignored"]
 fn real_frame_maps_match_pilot_positions_and_data_cells() {
     for bw in ALL {
-        let Some(dir) = std::env::var_os("VARA_DIR").map(PathBuf::from) else { return };
+        let Some(dir) = std::env::var_os("VARA_DIR").map(PathBuf::from) else { panic!("VARA_DIR is not set") };
         let records = parse(bw, &std::fs::read(dir.join(bw.file_name())).unwrap()).unwrap().records().unwrap();
         for (l, r) in levels(bw).iter().zip(&records).filter(|(l, _)| l.modulation != Modulation::Fsk) {
             let m = FrameMap::from_record(l, r).unwrap();

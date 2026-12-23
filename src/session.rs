@@ -107,6 +107,37 @@ impl Default for Settings {
     }
 }
 
+impl Settings {
+    /// Applies a command that only changes settings. Returns false for any other command
+    /// (calls, data, queries), which the caller handles.
+    pub fn apply(&mut self, command: &Command) -> bool {
+        match command {
+            Command::WinlinkSession => self.kind = SessionKind::Winlink,
+            Command::P2pSession => self.kind = SessionKind::P2p,
+            Command::Bandwidth(bw) => self.bandwidth = *bw,
+            Command::Listen(on) => self.listen = *on,
+            Command::MyCall(calls) => self.mycalls = calls.clone(),
+            Command::Compression(c) => self.compression = *c,
+            Command::Chat(on) => {
+                self.chat = *on;
+                // The command list: CHAT ON includes LISTEN ON.
+                if *on {
+                    self.listen = true;
+                }
+            }
+            Command::Public(on) => self.public = *on,
+            Command::Cwid(on) => self.cwid = *on,
+            _ => return false,
+        }
+        true
+    }
+
+    /// Whether `call` is one of this station's callsigns (case does not matter).
+    pub fn is_mine(&self, call: &str) -> bool {
+        self.mycalls.iter().any(|c| c.eq_ignore_ascii_case(call))
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum State {
     Idle,
@@ -160,24 +191,11 @@ impl Session {
     }
 
     pub fn on_command(&mut self, now: Duration, command: Command) -> Vec<Event> {
-        let s = &mut self.settings;
+        if self.settings.apply(&command) {
+            return vec![Event::Ok];
+        }
         match command {
-            Command::WinlinkSession => s.kind = SessionKind::Winlink,
-            Command::P2pSession => s.kind = SessionKind::P2p,
-            Command::Bandwidth(bw) => s.bandwidth = bw,
-            Command::Listen(on) => s.listen = on,
-            Command::MyCall(calls) => s.mycalls = calls,
-            Command::Compression(c) => s.compression = c,
-            Command::Chat(on) => {
-                s.chat = on;
-                // The command list: CHAT ON includes LISTEN ON.
-                if on {
-                    s.listen = true;
-                }
-            }
-            Command::Public(on) => s.public = on,
-            Command::Cwid(on) => s.cwid = on,
-            // There is no transmitter yet, so a CQ frame is accepted and not sent.
+            // There is no transmitter here, so a CQ frame is accepted and not sent.
             Command::CqFrame { .. } => {}
             Command::Version => return vec![Event::Version(VERSION.to_string())],
             Command::Connect { .. } if self.state == State::Idle => {
@@ -196,6 +214,8 @@ impl Session {
                 State::Idle | State::HangingUp { .. } => {}
             },
             Command::Unknown(_) => return vec![Event::Wrong],
+            // Settings were handled above.
+            _ => {}
         }
         vec![Event::Ok]
     }

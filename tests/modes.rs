@@ -70,7 +70,7 @@ fn net_rate_grows_with_level() {
     }
 }
 
-// Mode table field +0x01 in VARA.exe.
+// Bits per symbol of each modulation.
 #[test]
 fn bits_per_symbol() {
     assert_eq!(Fsk.bits_per_symbol(), None);
@@ -92,7 +92,7 @@ fn fsk_levels_carry_no_pilot_mask() {
     }
 }
 
-// FSK frame lengths from the mode table; the .dat FSK maps hold exactly this many symbols.
+// FSK frame lengths; the .dat FSK maps hold exactly this many symbols.
 #[test]
 fn fsk_frame_lengths() {
     let fsk = |bw| -> Vec<u16> { levels(bw).iter().filter(|l| l.modulation == Fsk).map(|l| l.frame_symbols.unwrap()).collect() };
@@ -101,7 +101,7 @@ fn fsk_frame_lengths() {
     assert_eq!(fsk(Bandwidth::Hz2750), [124, 228, 228, 395]);
 }
 
-// Symbol length in samples of the 3000 Hz baseband: 128/64/32 from the mode table, 72 = 64 + 8 for OFDM.
+// Symbol length in samples of the 3000 Hz baseband: 128/64/32, and 72 = 64 + 8 for OFDM.
 #[test]
 fn symbol_rates_are_exact_fractions_of_3000_hz() {
     for bw in ALL {
@@ -220,7 +220,7 @@ fn ofdm_bins() {
 }
 
 // Pilot masks found in the .dat files, in file order: (cells, pilots).
-// The mode table in VARA.exe predicts exactly these: (frame symbols x carriers, pilots per carrier x carriers).
+// The level definitions predict exactly these: (frame symbols x carriers, pilots per carrier x carriers).
 #[test]
 fn frame_maps_match_dat_masks() {
     let expected: [(Bandwidth, &[(usize, usize)]); 3] = [

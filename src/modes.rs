@@ -1,8 +1,7 @@
 //! Speed levels per bandwidth.
 //!
 //! Rates and modulations follow the speed level table published by the VARA author; frame map
-//! sizes, pilot counts and carrier frequencies follow the mode table built at startup by VARA.exe
-//! and agree with the pilot masks in the .dat files. K and N are the lengths of the two
+//! sizes and pilot counts agree with the pilot masks in the .dat files. K and N are the lengths of the two
 //! permutations stored per level in the .dat files (see doc/protocol.md, section 3).
 
 use crate::dat::Bandwidth;
@@ -125,7 +124,7 @@ use Modulation::*;
 /// Frame payload: (K, N, code rate).
 type Fec = (u32, u32, (u8, u8));
 
-/// FSK level; `tones` is the published carrier count, `p` the hopping parameters from the mode table.
+/// FSK level; `tones` is the published carrier count, `p` the hopping parameters.
 const fn fsk(level: u8, tones: u8, nominal_baud: u8, net_bps: u16, frame_symbols: u16, fec: Fec, p: FskParams) -> SpeedLevel {
     let samples_per_symbol = match nominal_baud {
         23 => 128,

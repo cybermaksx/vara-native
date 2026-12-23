@@ -124,7 +124,7 @@ xorout `0xFFFF`, unreflected; check value `0xD64E` on `123456789`. These are
 parameters, not choices — pinned by `tests/crc.rs` against an external
 catalogue and an independent bitwise reference.
 
-**Off-by-one scope** — VARA's CRC loop stops one byte short: the last data
+**Off-by-one scope** — the table files' CRC stops one byte short: the last data
 byte before the stored CRC is not covered. Reproduced deliberately
 (`crc16(bytes[..n-1])`), pinned by a mutation test
 (`last_data_byte_is_not_covered_by_crc`).

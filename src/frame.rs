@@ -1,7 +1,8 @@
-//! Cells of a frame, filled the way VARA's transmitter fills them.
+//! Cells of a frame: interleaved coded bits, reference symbol, pilots and differential data.
 //!
 //! The coded bits pass the channel interleaver (x[i] = coded[A[i]]). Then, carrier by carrier,
-//! symbol 0 is a reference point chosen by the caller (VARA draws it at random), a pilot repeats
+//! symbol 0 is a reference point chosen by the caller (any point works: the receiver only looks at
+//! phase changes), a pilot repeats
 //! the previous symbol, and a data cell multiplies the previous symbol by the next point.
 
 use crate::fft::Complex;

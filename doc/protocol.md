@@ -75,9 +75,8 @@ implementations must agree on every input.
 
 ### 1.5 Scope quirk: the final data byte is not covered
 
-When this CRC protects its table files, the computing loop **stops one byte
-short**: the last data byte preceding the stored CRC is not fed into the
-register. For a block ending at offset `n`, the stored value is
+When this CRC protects its table files, it **stops one byte short**: the
+stored value does not cover the last data byte before it. For a block ending at offset `n`, the stored value is
 `crc16(bytes[..n-1])`, *not* `crc16(bytes[..n])`.
 
 This is treated as observed behavior to be reproduced, not as a bug to fix:
@@ -115,7 +114,7 @@ All numbers in this section are byte offsets unless stated otherwise.
 
 The total sizes are part of the acceptance rule: a file must match one of
 these numbers **exactly**; one byte fewer or more is rejected outright
-(`tests/dat.rs::file_sizes_match_vara_loader`, `rejects_wrong_size`).
+(`tests/dat.rs::file_sizes_match_the_size_rule`, `rejects_wrong_size`).
 
 ### 2.2 Layout
 
@@ -182,19 +181,18 @@ Concretely verified values (real files):
 | `VARAHF2300.dat` | `0xFBAC` | yes |
 | `VARAHF2750.dat` | `0x3DB1` | yes |
 
-On a size or checksum mismatch the original loader exits silently; the Rust
-loader rejects instead: `DatError::WrongSize { expected, actual }` or
-`DatError::BadCrc { stored, computed }` — the idiomatic equivalents the test
-suite exercises.
+On a size or checksum mismatch the loader rejects the file:
+`DatError::WrongSize { expected, actual }` or
+`DatError::BadCrc { stored, computed }`, both exercised by the test suite.
 
 ### 2.5 Extra block (500 Hz only)
 
 - Length: 547 377 bytes = `total_size − 0x2DC00 − 2`.
 - Not covered by any checksum, no permutation structure known.
-- Copied out by the original loader as one separate array; preserved here as
-  `ModemTables::extra` rather than merged into `words`.
-- It belongs to the original software's licensing, not to the modem, and is
-  deliberately left undecoded (open question 2).
+- Kept as one separate array, `ModemTables::extra`, rather than merged into
+  `words`.
+- The modem does not need it, and it is deliberately left undecoded (open
+  question 2).
 
 ### 2.6 API summary
 
@@ -254,18 +252,16 @@ ladder as a static slice of `SpeedLevel`, level 1 first.
 
 ### 3.1 Where the numbers come from
 
-Two independent sources, each covering what the other cannot:
-
 | Source | Provides |
 |---|---|
 | Speed level table published by the VARA author (image shipped with the software, v4.3.0) | per level: nominal baud, carriers, modulation, net bit rate |
-| Mode table the original software builds in memory at startup | per level: bits per symbol, frame length, pilots per carrier, single-carrier frequencies |
+| The table files' records (section 2.7) | per level: interleaver lengths K and N, frame size and pilot count (from the pilot masks) |
 
-The two agree on every overlapping field (carriers and modulation of all 46
-levels). The second source is in turn confirmed by the table files: its frame
-sizes predict the pilot masks of section 3.4 exactly, in order, for all three
-bandwidths. A field enters `SpeedLevel` only when it is backed this way;
-fields whose meaning is still open stay out of the API (section 3.6).
+The frame lengths and pilot counts in `SpeedLevel` predict the pilot masks of
+section 3.4 exactly, in order, for all three bandwidths. The single-carrier
+frequencies (section 3.5) and the FSK parameters (section 3.8) still wait for
+confirmation against recordings. Fields whose meaning is still open stay out
+of the API (section 3.6).
 
 ### 3.2 The ladders
 
@@ -333,9 +329,8 @@ file as an independent copy), `net_rate_grows_with_level`.
 | 16QAM | 4 |
 | 32QAM | 5 |
 
-These are the values the original mode table stores per level; they match
-the modulation names of the published table on every PSK/QAM level
-(`bits_per_symbol`).
+They follow from the modulation names of the published table on every
+PSK/QAM level (`bits_per_symbol`).
 
 ### 3.4 Frame maps and pilot masks
 
@@ -347,9 +342,6 @@ Every PSK/QAM level transmits frames laid out as a grid of
 - `SpeedLevel::pilots()` = `pilots_per_carrier × carriers`
 - Both are `None` on FSK levels, which have a frame length but no pilot mask
   (`fsk_levels_carry_no_pilot_mask`; FSK frame lengths in `fsk_frame_lengths`).
-
-The original mode table stores the frame length **plus one**
-(e.g. 150 for a 149-symbol frame); `frame_symbols` holds the real length.
 
 **Observation.** The table files contain one mask per PSK/QAM level, in level
 order: a run of 16-bit words that are all `0` or `1`, whose length equals
@@ -381,8 +373,7 @@ no published level:
 | 550 cells, 44 pilots | 11 carriers × 50 symbols, 4 pilots each | 500 (twice), 2300 (once) |
 | 900 cells, 36 pilots | 2 carriers × 450 symbols, 18 pilots each | 500 |
 
-Both grids also exist as extra entries in the original mode table. They are
-presumed to be control frames (calls, acknowledgements, 500 Hz compatibility);
+They are presumed to be control frames (calls, acknowledgements, 500 Hz compatibility);
 see open question 4. `real_files_hold_one_mask_per_psk_level` accepts exactly
 these two shapes after the level masks and nothing else.
 
@@ -414,13 +405,9 @@ author's guide gives for VARA (USB dial + 1500 Hz)
 
 ### 3.6 Deliberately left out
 
-The original mode table holds more per-level fields than `SpeedLevel`
-exposes. They stay out until a recording or a second source fixes their
-meaning:
-
-- a per-level SNR figure rising from about −13.6 dB (level 1) to +18 dB
-  (top level) — very likely the threshold for choosing a level;
-- several per-level scaling constants of unknown role.
+Per-level behaviour beyond the frame layout, such as the signal-to-noise
+thresholds for changing level, stays out of `SpeedLevel` until a recording
+fixes it.
 
 FSK tone placement and the exact symbol rates were in this list; they are now
 in `SpeedLevel` (sections 3.7 and 3.8).
@@ -584,16 +571,15 @@ N, so the 0..4 padding bits are zeros.
 **Scrambling (not yet implemented).** Before the turbo encoder the information
 bits are XORed bit by bit with a fixed pseudo-random 0/1 sequence (150 000
 long, the same for every frame and every start of the modem); the receiver
-removes it after decoding. The generator is identified but must be reproduced
-bit-exactly before it goes into `src/` (open question 10). Until then the
+removes it after decoding. The sequence must be reproduced bit for bit before
+it goes into `src/` (open question 10). Until then the
 encoder here works on unscrambled bits, so its output does **not** yet match
 the original on air.
 
 ### 4.4 Constellations (`src/mapping.rs`)
 
-The bit→complex maps, values taken **exactly as the protocol stores them**
-(f32 originals; `table_values_are_bit_exact` in `tests/mapping.rs` compares
-every point's raw bits):
+The bit→complex maps, built from their geometry: angles for the PSK maps,
+odd-integer grid positions for the QAM maps (`src/mapping.rs`):
 
 - **BPSK** — points on the real axis;
 - **QPSK** — points on the axes (not the 45° diagonals);
@@ -602,9 +588,8 @@ every point's raw bits):
 - **32QAM** — a cross: odd levels ±1, ±3, ±5 per axis without the four
   corners (`qam32_is_a_cross`; its labelling is not claimed to be Gray).
 
-For BPSK, QPSK and 8PSK the table also agrees point by point with the
-original's receive-side decisions, a separate part of it
-(`psk_table_agrees_with_vara_demapper`).
+For BPSK, QPSK and 8PSK the constellations also agree point by point with a
+separately written max-log demapper (`psk_table_agrees_with_demapper`).
 
 The first bit of a group is the most significant bit of the index
 (`index_msb_first`).
@@ -757,9 +742,8 @@ data — parsers, not tables.
 1. Do radio frames use this same CRC, and if so with the same off-by-one
    scope? Decide from recordings with known payloads. `src/dat.rs` stays
    free of that assumption so the frame layer can decide on evidence.
-2. ~~What is the extra block of `VARAHF500.dat` for?~~ **Settled:** it is part
-   of the original's licensing, not of the modem, and is deliberately left
-   undecoded.
+2. ~~What is the extra block of `VARAHF500.dat` for?~~ **Settled:** the
+   modem does not need it; it is deliberately left undecoded.
 3. ~~Are the leading permutations common-frame interleavers?~~ **Settled:**
    they are the two interleavers of level 1 (section 2.7). Still open: the
    role of the two zero words that precede the CRC in every block.
@@ -784,8 +768,7 @@ data — parsers, not tables.
    symbols sent before the data (its length depends on the level).
 10. ~~What do the 0..4 padding bits hold?~~ **Settled:** zeros. New open
     point: the scrambling sequence of section 4.3 must be reproduced
-    bit-exactly; a dump from the running original or a recording with known
-    data would confirm it.
+    bit for bit; a recording with known data would confirm it.
 11. The layer above the FEC: frame headers, the radio-frame CRC (question 1),
     callsign encoding, and the call/acknowledge frames of a session.
 12. Window, amplitude and prefix placement of the OFDM symbol (section 4.2).

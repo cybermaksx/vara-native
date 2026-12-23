@@ -151,7 +151,7 @@ Done:
   payload, exact symbol rates and code rates; they reproduce every published
   net rate (`src/modes.rs`).
 - **Turbo encoder** — constituent code, puncturing, tail (`src/turbo.rs`).
-- **Constellations and frame cells** — bit-exact constellations, channel
+- **Constellations and frame cells** — constellations, channel
   interleaving, differential PSK frames (`src/mapping.rs`, `src/frame.rs`).
 - **OFDM** — modulation and demodulation at 48 kHz, frame pilot maps
   (`src/fft.rs`, `src/ofdm.rs`).

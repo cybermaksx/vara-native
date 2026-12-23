@@ -2,7 +2,10 @@
 
 A native, independent implementation of the VARA HF radio-data protocol for Linux.
 
-**Status:** work in progress. The table formats, speed levels, turbo encoder,
+**Status:** work in progress. Two vara-native stations can now connect and carry
+Winlink traffic between each other over their own open radio protocol, with PAT
+on both ends (see [doc/link.md](doc/link.md)). Talking to the original VARA on
+the air is still out of reach. The table formats, speed levels, turbo encoder,
 constellations, OFDM and FSK structure and the command channel for an
 unanswered call are implemented and tested; synchronisation, frame headers and
 the session protocol are not yet known, so it does not talk to a real station
@@ -71,7 +74,8 @@ The protocol is naturally layered, and the codebase mirrors that exactly:
 | **Transport plane** | TCP `8301` data: a plain byte stream, no framing; queue length reported as `BUFFER n` on `8300` | port served, bytes queued and reported |
 | **Session** | Callsign hashing, bandwidth negotiation, retry cycles, connect/ACK/NACK state machine | retry cycle of an unanswered call done; the rest open |
 | **PHY** | Speed levels, scrambling, FEC, interleaving, pilots, modulation (FSK, BPSK/QPSK/8PSK, 16/32QAM), OFDM | frame structure done for all but QAM; scrambling, symbol shape, sync, preamble and headers open |
-| **Audio** | ALSA capture/playback, PTT (CAT / VOX / GPIO) | not started |
+| **Audio** | ALSA capture/playback, PTT (CAT / VOX / GPIO) | ALSA via `arecord`/`aplay`, raw pipes; PTT by VOX, rigctld, serial RTS/DTR |
+| **Open link** | vara-native's own preamble, headers and ARQ, for vara-native ↔ vara-native | working; PAT ↔ PAT tested over simulated audio |
 
 Each layer is testable in isolation. The command and data planes can be
 verified against real clients long before the DSP exists; each PHY construct
@@ -139,11 +143,12 @@ cargo test                                   # self-contained; real-file tests s
 VARA_DIR=/path/to/installed/VARA cargo test -- --include-ignored   # also checks the real table files
 ```
 
-Planned shape once audio exists:
+With a radio (the open link, between vara-native stations):
 
-```text
-vara-native --audio hw:1,0 --ptt cat:/dev/ttyUSB0 --bind 127.0.0.1:8300
-# then connect PAT to 127.0.0.1:8300/8301 and talk to a real gateway.
+```sh
+vara-native --audio alsa:plughw:1,0 --ptt rts:/dev/ttyUSB0
+vara-native --audio alsa:plughw:1,0 --ptt rigctld:127.0.0.1:4532
+tools/loopback.py target/release/vara-native --snr 12   # two stations on one computer
 ```
 
 ## Roadmap
@@ -173,14 +178,20 @@ Done:
 - **Open tables** — interleavers and pilot maps generated in the open, so two
   vara-native stations need no third-party files (`src/tables.rs`).
 
+- **Open link** — preamble and burst detection, header and payload frames,
+  call/accept, stop-and-wait ARQ with speed adaptation, disconnect
+  (`src/sync.rs`, `src/burst.rs`, `src/airframe.rs`, `src/link.rs`,
+  `doc/link.md`).
+- **Audio and PTT** — ALSA through alsa-utils, raw pipes, rigctld, serial
+  RTS/DTR (`src/audio.rs`).
+
 Next:
 
 1. **Scrambling**, **coherent QAM frames** and **FSK/single-carrier audio**.
-2. **Synchronisation** — preamble, timing and frequency recovery.
+2. **Frequency-offset correction** and busy-channel detection for the open link.
 3. **Preamble, frame headers, session protocol** — these need recordings of
    the original on the air; they are what makes real interoperability.
-4. **Session over the air**: `CONNECTED`, data transfer and `BUFFER` draining, once
-   frames can be received.
+4. **The original's session over the air**, once its frames are understood.
 5. **Audio + PTT**, packaging for Raspberry Pi / Debian, headless init script.
 
 Open points are listed, with what would settle them, at the end of
@@ -195,6 +206,8 @@ documentation improvements.
 ```text
 doc/protocol.md   protocol description; every observation names the test that pins it
 doc/receiver.md   receive chain and measured bit error rates
+doc/link.md       the open link: bursts, headers, protocol, how to run two stations
+tools/loopback.py two modems on one computer, joined by a simulated radio path
 doc/air-format-research.md  public sources on the original's air format, and a recording plan
 doc/glossary.md   project and radio terms
 src/              implementation, one module per layer

@@ -56,6 +56,12 @@ impl PskFrame {
         Ok(PskFrame { level: lv, tables: open_tables(bw, &lv)?, ofdm })
     }
 
+    /// Any OFDM DPSK level, given whole (such as `modes::control_level`), with the open tables.
+    pub fn open_level(bw: Bandwidth, level: SpeedLevel) -> Result<PskFrame, PhyError> {
+        let ofdm = Ofdm::for_level(&level)?;
+        Ok(PskFrame { level, tables: open_tables(bw, &level)?, ofdm })
+    }
+
     /// An OFDM DPSK level with the original's tables, read from its table files.
     pub fn from_record(level: SpeedLevel, record: &Record) -> Result<PskFrame, PhyError> {
         let ofdm = Ofdm::for_level(&level)?;

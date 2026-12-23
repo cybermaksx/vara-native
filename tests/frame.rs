@@ -151,9 +151,10 @@ fn qam_levels_are_not_assembled_yet() {
 
 // With VARA's own tables: coded bits after interleaving fill every data cell of the differential levels exactly.
 #[test]
+#[ignore = "reads the real VARA table files: set VARA_DIR and run cargo test -- --include-ignored"]
 fn real_levels_consume_exactly_the_coded_bits() {
     for bw in [Bandwidth::Hz500, Bandwidth::Hz2300, Bandwidth::Hz2750] {
-        let Some(dir) = std::env::var_os("VARA_DIR").map(PathBuf::from) else { return };
+        let Some(dir) = std::env::var_os("VARA_DIR").map(PathBuf::from) else { panic!("VARA_DIR is not set") };
         let records = parse(bw, &std::fs::read(dir.join(bw.file_name())).unwrap()).unwrap().records().unwrap();
         let differential = |l: &&SpeedLevel| matches!(l.modulation, Modulation::Bpsk | Modulation::Qpsk | Modulation::Psk8);
         for (l, r) in levels(bw).iter().zip(&records).filter(|(l, _)| differential(l)) {

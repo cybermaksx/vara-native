@@ -189,7 +189,7 @@ documentation improvements.
 doc/protocol.md   protocol description; every observation names the test that pins it
 doc/glossary.md   project and radio terms
 src/              implementation, one module per layer
-tests/            tests per module; real-file tests run when VARA_DIR is set
+tests/            tests per module; real-file tests are ignored unless VARA_DIR is set and --include-ignored given
 ```
 
 ## Acknowledgements

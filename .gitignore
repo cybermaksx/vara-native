@@ -1,11 +1,11 @@
-# Working materials stay local, never published:
+# Local working files:
 NOTES.md
 work/
 installer/
 pcaps/
 scripts/
 
-# Extracted tables stay local (documented extraction, no redistribution):
+# Table files are never committed: each user points VARA_DIR at their own installation.
 *.dat
 
 # Build artifacts:

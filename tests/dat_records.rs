@@ -23,7 +23,7 @@ fn words_of(shape: &RecordShape) -> usize {
     }
 }
 
-/// A table block VARA's parser would walk cleanly: identity permutations, pilots on the first symbols.
+/// A table block that walks cleanly: identity permutations, pilots on the first symbols.
 fn synthetic_words(bw: Bandwidth) -> Vec<u16> {
     let mut w = Vec::new();
     for s in record_shapes(bw) {

@@ -121,6 +121,17 @@ impl FrameMap {
         Ok(FrameMap { pilot })
     }
 
+    /// A map from an explicit grid, indexed [symbol][carrier]. Symbol 0 is the reference symbol
+    /// and cannot hold a pilot; every symbol must have the same number of carriers.
+    pub fn from_pilots(pilot: Vec<Vec<bool>>) -> Result<FrameMap, OfdmError> {
+        let carriers = pilot.first().map_or(0, Vec::len);
+        let shape = OfdmError::GridShape { symbols: pilot.len(), carriers };
+        if pilot.is_empty() || carriers == 0 || pilot.iter().any(|s| s.len() != carriers) || pilot[0].iter().any(|&p| p) {
+            return Err(shape);
+        }
+        Ok(FrameMap { pilot })
+    }
+
     pub fn is_pilot(&self, symbol: usize, carrier: usize) -> bool {
         self.pilot[symbol][carrier]
     }

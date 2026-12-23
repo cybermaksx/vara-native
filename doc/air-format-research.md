@@ -10,7 +10,7 @@ taken from any of these sources.
 
 | Source | What it is | Weight |
 |---|---|---|
-| [VARA HF Modem Specification, rev. 2.0.0, 2018](https://sbcara.org/wp-content/uploads/2025/08/VARA-Specification.pdf) (also [rev. Oct 2017](https://hobbydocbox.com/Radio/118708479-Vara-hf-modem-specification-revision-oct30-2017-jose-alberto-nieto-ros-ea5hvk.html)) | The original author's description of version 2 | Authoritative for 2018; the current 4.x waveform differs (49/59/11 carriers, 46 levels, FSK and single-carrier levels) |
+| [VARA HF Modem Specification, rev. 2.0.0, 2018](https://sbcara.org/wp-content/uploads/2025/08/VARA-Specification.pdf) | The original author's description of version 2 | Authoritative for 2018; the current 4.x waveform differs (49/59/11 carriers, 46 levels, FSK and single-carrier levels) |
 | [VARA Protocol Native TNC Commands, Feb 2022](https://github.com/n8jja/Pat-Vara) (PDF in that repository) | The author's command list for ports 8300/8301 | Authoritative; implemented in `src/control.rs` |
 | [Pat-Vara](https://github.com/n8jja/Pat-Vara) | PAT's VARA client, MIT | How a real client uses the ports; used for PAT compatibility |
 | [Signal Identification Wiki: VARA HF](https://www.sigidwiki.com/wiki/VARA_HF) | Level table and carrier counts per bandwidth | Agrees with `src/modes.rs` |

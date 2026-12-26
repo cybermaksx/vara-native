@@ -237,7 +237,8 @@ impl Link {
         self.tx_queue.len()
     }
 
-    /// Payload level in use towards the peer, if connected.
+    /// Target payload level towards the peer, if connected. A timeout retry
+    /// can still use the previous level to fit the entire outstanding payload.
     pub fn level(&self) -> Option<u8> {
         let c = self.conn.as_ref()?;
         Some(self.frames_for(c.bw).levels()[c.level])

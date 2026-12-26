@@ -99,7 +99,7 @@ pub enum LayoutError {
     TrailingWords { count: usize },
 }
 
-/// Pilot entries per FSK record (mode table field shared by every FSK record).
+/// Pilot entries per FSK record (the same in every FSK record).
 const FSK_PILOTS: usize = 24;
 
 const SERVICE_11X50: RecordShape = RecordShape {
@@ -139,7 +139,7 @@ pub fn record_shapes(bandwidth: Bandwidth) -> Vec<RecordShape> {
     levels.chain(service_shapes(bandwidth).iter().copied()).collect()
 }
 
-/// Sequential reader over the table words, in VARA's parse order.
+/// Sequential reader over the table words, record by record.
 struct Cursor<'a> {
     words: &'a [u16],
     pos: usize,
@@ -220,7 +220,7 @@ pub fn parse(bandwidth: Bandwidth, bytes: &[u8]) -> Result<ModemTables, DatError
 
     let n = bandwidth.table_len();
     let stored = u16::from_be_bytes([bytes[n], bytes[n + 1]]);
-    // VARA's loop stops one byte short, so the last table byte is not covered.
+    // The stored CRC does not cover the last table byte (doc/protocol.md, section 1.5).
     let computed = crc16(&bytes[..n - 1]);
     if stored != computed {
         return Err(DatError::BadCrc { stored, computed });

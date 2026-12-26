@@ -5,7 +5,7 @@ use vara_native::dat::{parse, Bandwidth, DatError};
 const ALL: [Bandwidth; 3] = [Bandwidth::Hz500, Bandwidth::Hz2300, Bandwidth::Hz2750];
 
 /// Builds a file VARA would accept: zeros with a valid CRC.
-/// VARA's checksum skips the last data byte before the CRC (off-by-one in the original loop).
+/// The stored checksum skips the last data byte before the CRC (section 1.5 of doc/protocol.md).
 fn synthetic(bw: Bandwidth) -> Vec<u8> {
     let mut f = vec![0u8; bw.file_size()];
     let crc_at = crc_offset(bw);
@@ -29,7 +29,7 @@ fn real(bw: Bandwidth) -> Option<Vec<u8>> {
 }
 
 #[test]
-fn file_sizes_match_vara_loader() {
+fn file_sizes_match_the_size_rule() {
     assert_eq!(Bandwidth::Hz500.file_size(), 734_771);
     assert_eq!(Bandwidth::Hz2300.file_size(), 720_716);
     assert_eq!(Bandwidth::Hz2750.file_size(), 872_206);

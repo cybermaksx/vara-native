@@ -152,8 +152,8 @@ fn mask_record(carriers: usize, symbols: usize, pilots: &[(usize, usize)]) -> Re
     }
 }
 
-// The .dat mask is stored carrier by carrier from symbol 2 on (VARA's loader writes entry k at
-// symbol k + 2, its transmitter reads by symbol number); the frame map is indexed [symbol][carrier].
+// The .dat mask is stored carrier by carrier from symbol 2 on (entry k is symbol k + 2); the frame
+// map is indexed [symbol][carrier].
 #[test]
 fn frame_map_places_mask_entry_k_at_symbol_k_plus_2() {
     let l = level(Bandwidth::Hz500, 7);

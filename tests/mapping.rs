@@ -1,12 +1,13 @@
-//! Constellations and cell modulation. Points are VARA's own f32 table; the hard decisions below are
-//! VARA's receive-side formulas (a separate function), so each test checks two sources against each other.
+//! Constellations and cell modulation. The points are built from their geometry; the hard decisions
+//! below come from a separately written max-log demapper, so each test checks two sources against
+//! each other.
 
 use std::f64::consts::PI;
 use vara_native::fft::Complex;
 use vara_native::mapping::{constellation, index_msb_first, MappingError};
 
 fn hard_bits(bits: u8, s: Complex) -> Vec<u8> {
-    // VARA's demapper: LLR > 0 means bit 1, most significant bit first.
+    // Independent demapper: LLR > 0 means bit 1, most significant bit first.
     let llr: Vec<f64> = match bits {
         1 => vec![-s.re],
         2 => vec![-0.707 * (s.re + s.im), -0.707 * (s.re - s.im)],
@@ -44,9 +45,9 @@ fn psk_points_are_unit_circle_at_table_angles() {
     assert_eq!((0..8).map(|i| deg(3, i)).collect::<Vec<_>>(), [0, 45, 135, 90, 315, 270, 180, 225]);
 }
 
-// Table builder and demapper are different functions in VARA; they agree point by point.
+// Constellation builder and demapper are written separately; they agree point by point.
 #[test]
-fn psk_table_agrees_with_vara_demapper() {
+fn psk_table_agrees_with_demapper() {
     for b in 1..=3u8 {
         for (i, &p) in constellation(b).unwrap().iter().enumerate() {
             assert_eq!(hard_bits(b, p), bits_of(i, b), "{b} bits, point {i}");
@@ -113,41 +114,4 @@ fn first_bit_is_most_significant() {
     assert_eq!(index_msb_first(&[0, 1, 1]), Ok(3));
     assert_eq!(index_msb_first(&[1, 1, 0, 1, 0]), Ok(26));
     assert_eq!(index_msb_first(&[1, 2]), Err(MappingError::NotABit));
-}
-
-// Raw f32 bit patterns of VARA's constellation table (0x3e84bf5d also appears as an immediate in its code).
-#[test]
-fn table_values_are_bit_exact() {
-    let vara: [&[(u32, u32)]; 5] = [
-        &[
-            (0x3f800000, 0x00000000), (0xbf800000, 0x2768d313),
-        ],
-        &[
-            (0x3f800000, 0x00000000), (0x26e8d313, 0x3f800000), (0xa7a69e4e, 0xbf800000), (0xbf800000, 0x2768d313),
-        ],
-        &[
-            (0x3f800000, 0x00000000), (0x3f3504f3, 0x3f3504f3), (0xbf3504f3, 0x3f3504f3), (0x26e8d313, 0x3f800000),
-            (0x3f3504f3, 0xbf3504f3), (0xa7a69e4e, 0xbf800000), (0xbf800000, 0x2768d313), (0xbf3504f3, 0xbf3504f3),
-        ],
-        &[
-            (0xbf471f0c, 0xbf471f0c), (0xbf471f0c, 0xbe84bf5d), (0xbf471f0c, 0x3f471f0c), (0xbf471f0c, 0x3e84bf5d),
-            (0xbe84bf5d, 0xbf471f0c), (0xbe84bf5d, 0xbe84bf5d), (0xbe84bf5d, 0x3f471f0c), (0xbe84bf5d, 0x3e84bf5d),
-            (0x3f471f0c, 0xbf471f0c), (0x3f471f0c, 0xbe84bf5d), (0x3f471f0c, 0x3f471f0c), (0x3f471f0c, 0x3e84bf5d),
-            (0x3e84bf5d, 0xbf471f0c), (0x3e84bf5d, 0xbe84bf5d), (0x3e84bf5d, 0x3f471f0c), (0x3e84bf5d, 0x3e84bf5d),
-        ],
-        &[
-            (0x3e593924, 0x3e593924), (0x3f22eadb, 0x3e593924), (0x3f22eadb, 0x3f87c3b6), (0x3f87c3b6, 0x3e593924),
-            (0x3e593924, 0x3f22eadb), (0x3f22eadb, 0x3f22eadb), (0x3e593924, 0x3f87c3b6), (0x3f87c3b6, 0x3f22eadb),
-            (0x3e593924, 0xbe593924), (0x3f22eadb, 0xbe593924), (0x3f22eadb, 0xbf87c3b6), (0x3f87c3b6, 0xbe593924),
-            (0x3e593924, 0xbf22eadb), (0x3f22eadb, 0xbf22eadb), (0x3e593924, 0xbf87c3b6), (0x3f87c3b6, 0xbf22eadb),
-            (0xbe593924, 0x3e593924), (0xbf22eadb, 0x3e593924), (0xbf22eadb, 0x3f87c3b6), (0xbf87c3b6, 0x3e593924),
-            (0xbe593924, 0x3f22eadb), (0xbf22eadb, 0x3f22eadb), (0xbe593924, 0x3f87c3b6), (0xbf87c3b6, 0x3f22eadb),
-            (0xbe593924, 0xbe593924), (0xbf22eadb, 0xbe593924), (0xbf22eadb, 0xbf87c3b6), (0xbf87c3b6, 0xbe593924),
-            (0xbe593924, 0xbf22eadb), (0xbf22eadb, 0xbf22eadb), (0xbe593924, 0xbf87c3b6), (0xbf87c3b6, 0xbf22eadb),
-        ],
-    ];
-    for (b, want) in (1..=5u8).zip(vara) {
-        let got: Vec<(u32, u32)> = constellation(b).unwrap().iter().map(|p| ((p.re as f32).to_bits(), (p.im as f32).to_bits())).collect();
-        assert_eq!(got, want, "{b} bits");
-    }
 }

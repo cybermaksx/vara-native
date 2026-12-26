@@ -1,4 +1,4 @@
-//! Cells of a frame, as VARA's transmitter fills them: channel interleaving, then per carrier a
+//! Cells of a frame: channel interleaving, then per carrier a
 //! random reference symbol, pilots repeating the previous symbol, and data multiplying it by a point.
 
 use std::path::PathBuf;

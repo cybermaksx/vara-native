@@ -97,7 +97,8 @@ pub struct FrameMap {
     pilot: Vec<Vec<bool>>,
 }
 
-/// First symbol a mask entry describes: VARA's loader stores mask entry k at symbol k + 2.
+/// First symbol a mask entry describes: mask entry k is symbol k + 2, as the pilot positions stored
+/// beside each mask confirm (`real_pilot_positions_are_the_mask_ones`).
 const MASK_FIRST_SYMBOL: usize = 2;
 
 impl FrameMap {

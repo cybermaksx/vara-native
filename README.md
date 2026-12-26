@@ -214,6 +214,12 @@ src/              implementation, one module per layer
 tests/            tests per module; real-file tests are ignored unless VARA_DIR is set and --include-ignored given
 ```
 
+## Contributors
+
+See the [project contributors](https://github.com/cybermaksx/vara-native/graphs/contributors).
+OpenAI Codex contributed fixes and regression tests for retransmissions,
+PTT release and keepalive timing.
+
 ## Acknowledgements
 
 - The original VARA author, EA5HVK, for years of quiet, sustained work on a

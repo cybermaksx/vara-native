@@ -185,6 +185,11 @@ impl Core {
             }
             Input::Audio(block) => self.on_audio(&block),
             Input::AudioEnd(result) => {
+                // No more samples will arrive to finish the burst and release PTT.
+                let Engine::Radio { link, ptt, .. } = &mut self.engine else { return None };
+                if link.is_transmitting() {
+                    drive_ptt(ptt, &[Event::PttOff]);
+                }
                 match result {
                     Err(e) => {
                         eprintln!("sound card input failed: {e}");
@@ -248,6 +253,8 @@ impl Core {
             drive_ptt(ptt, &[Event::PttOn]);
         }
         if let Err(e) = audio_out.write_block(&out.audio) {
+            // The failed block may itself contain the pending PTT OFF event.
+            drive_ptt(ptt, &[Event::PttOff]);
             eprintln!("sound card output failed: {e}");
             std::process::exit(1);
         }

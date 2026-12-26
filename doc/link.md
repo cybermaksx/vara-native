@@ -112,8 +112,11 @@ Half duplex, stop and wait, driven by the calling station (master):
    doubling to 8 s. New data from either application brings the next burst
    back at once (the slave's data rides on its answer to the next poll).
 4. **Loss.** A master burst left unanswered for the longest burst plus 1.2 s is
-   sent again, up to 10 times, then the link is dropped. A slave that hears
-   nothing for 90 s drops the link.
+   sent again, up to 10 times, then the link is dropped. If only the ACK was
+   lost, the receiver has already delivered the entire payload. A timeout retry
+   therefore keeps the same bytes and uses the previous level if they do not
+   fit at the lower one. A reply that still requests the same sequence number
+   allows a shorter retry. A slave that hears nothing for 90 s drops the link.
 5. **Speed.** Each sender starts at its bandwidth's most robust level (QPSK,
    rate 1/2), goes one level up after two payloads acknowledged at the first
    try, and one down after each retransmission. The header names the level.

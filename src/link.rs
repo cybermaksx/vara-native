@@ -160,6 +160,7 @@ enum After {
 #[derive(Debug, PartialEq, Eq)]
 pub enum LinkError {
     Tables,
+    ZeroKeepalive,
 }
 
 fn bw_tenths(bw: Bandwidth) -> u16 {
@@ -181,6 +182,9 @@ fn bw_from_tenths(t: u16) -> Option<Bandwidth> {
 
 impl Link {
     pub fn new(timings: LinkTimings, seed: u64) -> Result<Link, LinkError> {
+        if timings.keepalive == 0 {
+            return Err(LinkError::ZeroKeepalive);
+        }
         let mut frames = Vec::new();
         for bw in [Bandwidth::Hz500, Bandwidth::Hz2300, Bandwidth::Hz2750] {
             frames.push((bw, Frames::new(bw).map_err(|_| LinkError::Tables)?));
@@ -225,11 +229,16 @@ impl Link {
         self.conn.is_some()
     }
 
+    pub(crate) fn is_transmitting(&self) -> bool {
+        self.ptt
+    }
+
     pub fn buffered(&self) -> usize {
         self.tx_queue.len()
     }
 
-    /// Payload level in use towards the peer, if connected.
+    /// Target payload level towards the peer, if connected. A timeout retry
+    /// can still use the previous level to fit the entire outstanding payload.
     pub fn level(&self) -> Option<u8> {
         let c = self.conn.as_ref()?;
         Some(self.frames_for(c.bw).levels()[c.level])
@@ -368,11 +377,15 @@ impl Link {
         let mut seq = c.next_seq;
         let mut hdr_level = 0;
         if let Some(o) = c.outstanding.as_mut() {
-            // A retransmission keeps its sequence number; its level may have dropped since.
+            // On timeout the peer may already have delivered the entire frame. Its
+            // ACK identifies only the sequence number, so keep the same byte range
+            // until a reply explicitly says the peer still expects this sequence.
             if o.level != level {
                 let cap = self.frames.iter().find(|(b, _)| *b == c.bw).and_then(|(_, f)| f.payload_frame(level)).map_or(0, |f| payload_capacity(f.info_bits()));
-                o.len = o.len.min(cap);
-                o.level = level;
+                if c.retries == 0 || o.len <= cap {
+                    o.len = o.len.min(cap);
+                    o.level = level;
+                }
             }
             o.sends += 1;
             seq = o.seq;

@@ -255,3 +255,24 @@ const LEVELS_2750: &[SpeedLevel] = &[
     ofdm(16, Qam16, 59, 7074, 154, 1, (26145, 31388, R56)),
     ofdm(17, Qam32, 59, 8489, 154, 1, (31376, 39235, R45)),
 ];
+
+/// Information bits of a control frame of the open link (`src/airframe.rs`).
+pub const CONTROL_INFO_BITS: u32 = 256;
+
+/// The short frame the open link sends its headers in: QPSK, rate 1/2, on the carriers of the
+/// bandwidth's most robust OFDM level, with as few symbols as 256 information bits need. Not a
+/// level of the original; level number 0.
+pub fn control_level(bandwidth: Bandwidth) -> SpeedLevel {
+    let carriers: u8 = match bandwidth {
+        Bandwidth::Hz500 => 11,
+        Bandwidth::Hz2300 => 49,
+        Bandwidth::Hz2750 => 59,
+    };
+    // One reference symbol, one pilot per carrier, and enough QPSK cells for the coded bits.
+    let coded_needed = 2 * CONTROL_INFO_BITS as usize + crate::turbo::TAIL_BITS;
+    let cells_needed = coded_needed.div_ceil(2);
+    let data_symbols = cells_needed.div_ceil(carriers as usize);
+    let symbols = 2 + data_symbols;
+    let coded = 2 * data_symbols * carriers as usize;
+    ofdm(0, Qpsk, carriers, 0, symbols as u16, 1, (CONTROL_INFO_BITS, coded as u32, R12))
+}

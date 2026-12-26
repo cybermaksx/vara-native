@@ -6,3 +6,11 @@ license = "GPL-3.0-or-later"
 description = "Native Linux implementation of a VARA HF compatible modem"
 
 [dependencies]
+
+# The modem's tests push minutes of audio through FFTs and turbo decoding; unoptimised they take
+# minutes instead of seconds.
+[profile.test]
+opt-level = 3
+
+[profile.dev]
+opt-level = 1

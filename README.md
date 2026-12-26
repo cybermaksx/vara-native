@@ -166,10 +166,17 @@ Done:
 - **Data port** — 8301 served next to 8300, bytes queued and reported as `BUFFER`
   (`src/server.rs`).
 
+- **Receiver for OFDM DPSK frames** — differential soft demapping and a
+  max-log-MAP turbo decoder, tested against the transmitter over noise and a
+  fading two-path channel, with measured BER (`src/demod.rs`, `src/phy.rs`,
+  `doc/receiver.md`).
+- **Open tables** — interleavers and pilot maps generated in the open, so two
+  vara-native stations need no third-party files (`src/tables.rs`).
+
 Next:
 
 1. **Scrambling**, **coherent QAM frames** and **FSK/single-carrier audio**.
-2. **Receiver** — turbo decoder, demodulators, then synchronisation.
+2. **Synchronisation** — preamble, timing and frequency recovery.
 3. **Preamble, frame headers, session protocol** — these need recordings of
    the original on the air; they are what makes real interoperability.
 4. **Session over the air**: `CONNECTED`, data transfer and `BUFFER` draining, once
@@ -187,6 +194,7 @@ documentation improvements.
 
 ```text
 doc/protocol.md   protocol description; every observation names the test that pins it
+doc/receiver.md   receive chain and measured bit error rates
 doc/glossary.md   project and radio terms
 src/              implementation, one module per layer
 tests/            tests per module; real-file tests are ignored unless VARA_DIR is set and --include-ignored given

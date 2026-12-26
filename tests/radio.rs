@@ -22,8 +22,13 @@ struct Modem {
 }
 
 fn start() -> (Modem, ChildStdin, ChildStdout) {
+    start_with_ptt("vox")
+}
+
+fn start_with_ptt(ptt: &str) -> (Modem, ChildStdin, ChildStdout) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_vara-native"))
         .args(["--bind", "127.0.0.1:0", "--capture", "-", "--playback", "-"])
+        .args(["--ptt", ptt])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -153,28 +158,64 @@ fn audio_and_ptt_options_parse() {
 }
 
 // rigctld's PTT protocol: "T 1" / "T 0", answered "RPRT 0".
-#[test]
-fn keys_rigctld() {
+fn mock_rigctld() -> (String, thread::JoinHandle<Vec<String>>) {
     use std::net::TcpListener;
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = l.local_addr().unwrap().to_string();
     let server = thread::spawn(move || {
         let (s, _) = l.accept().unwrap();
-        let mut r = BufReader::new(s.try_clone().unwrap());
+        s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let r = BufReader::new(s.try_clone().unwrap());
         let mut w = s;
         let mut got = Vec::new();
-        for _ in 0..3 {
-            let mut line = String::new();
-            r.read_line(&mut line).unwrap();
+        for line in r.lines() {
+            let line = line.unwrap();
             got.push(line.trim().to_string());
             w.write_all(b"RPRT 0\n").unwrap();
         }
         got
     });
+    (addr, server)
+}
+
+#[test]
+fn keys_rigctld() {
+    let (addr, server) = mock_rigctld();
     let mut ptt = vara_native::audio::Ptt::open(&PttSpec::Rigctld(addr)).unwrap();
     ptt.set(true).unwrap();
     ptt.set(false).unwrap();
+    drop(ptt);
     assert_eq!(server.join().unwrap(), ["T 0", "T 1", "T 0"]);
+}
+
+fn interrupt_transmission(break_playback: bool) {
+    let (addr, server) = mock_rigctld();
+    let (mut modem, mut input, mut output) = start_with_ptt(&format!("rigctld:{addr}"));
+    modem.send("CONNECT N0CALL N1CALL");
+    modem.wait_for("OK");
+    // The first block schedules the call. The next block keys the transmitter.
+    input.write_all(&[0; BLOCK_BYTES]).unwrap();
+    output.read_exact(&mut [0; BLOCK_BYTES]).unwrap();
+    if break_playback {
+        drop(output);
+        input.write_all(&[0; BLOCK_BYTES]).unwrap();
+    } else {
+        input.write_all(&[0; BLOCK_BYTES]).unwrap();
+        modem.wait_for("PTT ON");
+    }
+    drop(input);
+    assert_eq!(modem.child.wait().unwrap().success(), !break_playback);
+    assert_eq!(server.join().unwrap(), ["T 0", "T 1", "T 0"]);
+}
+
+#[test]
+fn unkeys_on_capture_eof() {
+    interrupt_transmission(false);
+}
+
+#[test]
+fn unkeys_on_playback_failure() {
+    interrupt_transmission(true);
 }
 
 #[test]

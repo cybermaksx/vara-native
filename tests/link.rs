@@ -185,6 +185,30 @@ fn recovers_from_lost_bursts() {
     assert_eq!(a.received, to_a);
 }
 
+#[test]
+fn lost_ack_after_speedup_does_not_duplicate_bytes() {
+    let mut a = Station::new(1, "N0CALL", false);
+    let mut b = Station::new(2, "N1CALL", true);
+    let (mut ab, mut ba) = (Path::new(0.0, 10), Path::new(0.0, 11));
+    // Accept, two ACKs at level 10, then lose the ACK of a full level 11 frame.
+    ba.drop_bursts = vec![4];
+    a.cmd("CONNECT N0CALL N1CALL");
+    run(&mut a, &mut b, &mut ab, &mut ba, 20.0, connected);
+    let data = pattern(5000, 10);
+    a.link.on_data(&data);
+    run(&mut a, &mut b, &mut ab, &mut ba, 30.0, |a, _| a.link.level() == Some(11));
+    run(&mut a, &mut b, &mut ab, &mut ba, 120.0, |a, _| a.link.buffered() == 0);
+    assert!(a.link.is_connected());
+    assert_eq!(b.received.len(), data.len());
+    assert_eq!(b.received, data);
+}
+
+#[test]
+fn rejects_zero_keepalive() {
+    let timings = LinkTimings { keepalive: 0, ..LinkTimings::default() };
+    assert!(matches!(Link::new(timings, 1), Err(vara_native::link::LinkError::ZeroKeepalive)));
+}
+
 // Noise heavy enough to break the faster levels: the link slows down and still delivers.
 #[test]
 fn delivers_through_heavy_noise() {

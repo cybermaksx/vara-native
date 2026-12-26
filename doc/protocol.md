@@ -683,11 +683,21 @@ the original modem; callsigns in the tests are placeholders.
 
 - ASCII lines ending in **CR only** (`\r`); LF is not a terminator
   (`line_reader_does_not_treat_lf_as_terminator`).
-- Application → modem (`Command`): `WINLINK SESSION`, `CONNECT <own> <target>`,
-  `ABORT`, `BW500` / `BW2300` / `BW2750`. Anything else is kept verbatim as
-  `Command::Unknown`.
-- Modem → application (`Event`): `OK`, `PTT ON`, `PTT OFF`, `BUSY ON`,
-  `BUSY OFF`, `DISCONNECTED`, `IAMALIVE`.
+- Application → modem (`Command`): `WINLINK SESSION`, `P2P SESSION`,
+  `CONNECT <own> <target>`, `DISCONNECT`, `ABORT`, `BW500` / `BW2300` / `BW2750`,
+  `LISTEN ON|OFF`, `MYCALL <call> [up to 5]`, `COMPRESSION OFF|TEXT|FILES`,
+  `CHAT ON|OFF`, `PUBLIC ON|OFF`, `CWID ON|OFF`, `CQFRAME <call> [bw]`, `VERSION`.
+  The set is the original author's published list ("VARA Protocol Native TNC
+  Commands", February 2022) plus `PUBLIC`, `CWID` and `VERSION`, which PAT sends.
+  Callsigns follow the list's rule (3–7 letters and digits, optional `-1`…`-15`,
+  `-T`, `-R`); lower case is accepted and kept as sent. Anything else is kept
+  verbatim as `Command::Unknown`.
+- Modem → application (`Event`): `OK`, `WRONG`, `PTT ON`, `PTT OFF`, `BUSY ON`,
+  `BUSY OFF`, `CONNECTED <from> <to> <bw>`, `DISCONNECTED`, `BUFFER <n>`,
+  `PENDING`, `CANCELPENDING`, `VERSION <text>`, `IAMALIVE`.
+- Every recognised command is answered `OK`, everything else `WRONG`, as the
+  list specifies; `VERSION` is answered with `VERSION vara-native <version>`
+  instead (PAT waits for that line, or `WRONG`, and logs the rest).
 - The modem sends some events **together in one TCP segment**: `OK`,
   `PTT ON`, `BUSY ON` in answer to `CONNECT`; `DISCONNECTED`, `BUSY OFF` at
   the end of a call (`grouped_events_encode_to_observed_segments`).
@@ -721,7 +731,11 @@ a zero keepalive interval (`ZeroKeepalive`) and zero attempts
 
 **Assumptions** (not in the captures, marked as such in the tests): `ABORT`
 between two frames hangs up as after the last frame; no `IAMALIVE` during a
-call; no reply to unknown commands.
+call; `DISCONNECT` during an unanswered call ends it like `ABORT` (PAT sends it
+to cancel a dial); a `P2P SESSION` call listens 0.6 s longer between frames,
+from the list's 4.0 s and 4.6 s retry cycles; a second `CONNECT` during a call
+is `WRONG`; bytes queued for a call that is never answered are dropped, reported
+as `BUFFER 0` after `BUSY OFF`.
 
 ### 5.3 Server and binary (`tests/server.rs`, `tests/cli.rs`)
 
@@ -735,7 +749,23 @@ faster.
 vara-native --bind 127.0.0.1:8300   # the default
 ```
 
-The data port (8301) is not served yet: its format has not been observed.
+The data port (8301) is served next to it (`serve`, `serve_pair`). It is a
+plain byte stream in both directions with no framing: PAT writes the B2F
+exchange to it as is and throttles on `BUFFER <n>` from the command port. Bytes
+written there join the session's transmit queue and the new length is reported
+as `BUFFER`. One application is served at a time; a new connection on either
+port replaces the previous one. One thread owns the session and both sockets;
+reader threads only copy bytes into its queue, so timers still fire on time.
+
+```sh
+vara-native --bind 127.0.0.1:8300                 # data port 127.0.0.1:8301
+vara-native --bind 0.0.0.0:8300 --data-bind 0.0.0.0:9301
+vara-native --no-data                             # command port only
+```
+
+Checked against PAT 1.1.0 (`varahf`, P2P): it opens both ports, sends its
+setup commands, dials, and after the unanswered call reports a connect timeout
+(`answers_pat_startup` replays its setup over real sockets).
 
 ---
 
@@ -743,11 +773,13 @@ The data port (8301) is not served yet: its format has not been observed.
 
 ```sh
 cargo test                # self-contained: synthetic files only
-VARA_DIR=/path/to/installed/VARA cargo test   # additionally checks real files
+VARA_DIR=/path/to/installed/VARA cargo test -- --include-ignored   # additionally checks real files
 ```
 
-When `VARA_DIR` is unset, the tests that read real table files are skipped
-(`tests/dat.rs` returns early). The repository itself contains no vendor
+The tests that read real table files are all named `real_*` and marked
+`#[ignore]`, so a plain run reports them as ignored rather than passed. Run
+with `--include-ignored` and `VARA_DIR` set to check them; without `VARA_DIR`
+they fail with "VARA_DIR is not set" instead of passing silently. The repository itself contains no vendor
 data — parsers, not tables.
 
 ---

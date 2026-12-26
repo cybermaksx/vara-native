@@ -151,9 +151,10 @@ fn rejects_non_binary_mask() {
 }
 
 #[test]
+#[ignore = "reads the real VARA table files: set VARA_DIR and run cargo test -- --include-ignored"]
 fn real_files_walk_cleanly() {
     for bw in ALL {
-        let Some(f) = real(bw) else { return };
+        let Some(f) = real(bw) else { panic!("VARA_DIR is not set") };
         let records = parse(bw, &f).unwrap().records().unwrap();
         for (r, s) in records.iter().zip(record_shapes(bw)) {
             assert_eq!((r.info_interleaver.len(), r.channel_interleaver.len()), (s.info_bits as usize, s.coded_bits as usize));
@@ -163,9 +164,10 @@ fn real_files_walk_cleanly() {
 
 // Pilot positions are the 1s of the mask, as symbol numbers: the first mask entry is symbol 2.
 #[test]
+#[ignore = "reads the real VARA table files: set VARA_DIR and run cargo test -- --include-ignored"]
 fn real_pilot_positions_are_the_mask_ones() {
     for bw in ALL {
-        let Some(f) = real(bw) else { return };
+        let Some(f) = real(bw) else { panic!("VARA_DIR is not set") };
         for (i, r) in parse(bw, &f).unwrap().records().unwrap().iter().enumerate() {
             let RecordBody::Psk { pilot_symbols, mask } = &r.body else { continue };
             for (c, (p, m)) in pilot_symbols.iter().zip(mask).enumerate() {

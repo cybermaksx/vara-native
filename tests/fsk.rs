@@ -115,9 +115,10 @@ fn real_records(bw: Bandwidth) -> Option<Vec<Record>> {
 
 // In VARA's tables: 24 flagged pilot symbols, at the listed positions (entry t is symbol t + 2).
 #[test]
+#[ignore = "reads the real VARA table files: set VARA_DIR and run cargo test -- --include-ignored"]
 fn real_pilots_are_flagged_where_listed() {
     for bw in ALL {
-        let Some(records) = real_records(bw) else { return };
+        let Some(records) = real_records(bw) else { panic!("VARA_DIR is not set") };
         for (l, r) in levels(bw).iter().zip(&records).filter(|(l, _)| l.modulation == Modulation::Fsk) {
             let RecordBody::Fsk { pilots, pairs, .. } = &r.body else { panic!() };
             let flagged: Vec<u16> = pairs.iter().enumerate().filter(|(_, p)| p.0 == 1).map(|(t, _)| t as u16 + 2).collect();
@@ -128,9 +129,10 @@ fn real_pilots_are_flagged_where_listed() {
 }
 
 #[test]
+#[ignore = "reads the real VARA table files: set VARA_DIR and run cargo test -- --include-ignored"]
 fn real_tables_give_tones_inside_the_band() {
     for bw in ALL {
-        let Some(records) = real_records(bw) else { return };
+        let Some(records) = real_records(bw) else { panic!("VARA_DIR is not set") };
         for (l, r) in levels(bw).iter().zip(&records).filter(|(l, _)| l.modulation == Modulation::Fsk) {
             let f = l.fsk.unwrap();
             let bins = tone_bins(l, r, &bits(l.coded_bits as usize, l.level as u64)).unwrap();

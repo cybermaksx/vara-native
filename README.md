@@ -20,7 +20,7 @@ Windows/Mac applications, commonly run on Linux through an emulation layer.
 
 **vara-native is a from-scratch Linux implementation of the same protocol.**
 Its goal: plug-and-play compatibility with the existing ecosystem —
-PAT, LinBPQ, Direwolf-based stacks, custom KISS clients — with no emulation,
+PAT, LinBPQ and other VARA-aware clients — with no emulation,
 no GUI dependencies, and no Windows audio stack.
 
 One day it should run on anything with an ALSA device and a TCP stack —
@@ -44,7 +44,7 @@ implementation** of the protocol it speaks:
 - **Integrates like a service**, not like a desktop app: a modem that comes
   up at boot, is scriptable, script-drivable, and observable.
 - **Fits the ecosystem** by speaking to the ports and clients everyone
-  already uses (command channel `8300`, KISS data channel `8301`).
+  already uses (command channel `8300`, data channel `8301`).
 - **Can be studied, extended, and taught from.** A protocol this important
   deserves a readable, open description and an honest reference design.
 
@@ -67,13 +67,13 @@ The protocol is naturally layered, and the codebase mirrors that exactly:
 
 | Layer | Responsibility | State |
 |---|---|---|
-| **Control plane** | TCP `8300` session command language (`WINLINK SESSION`, `CONNECT`, `ABORT`, `BW…`, …) | call, abort and keepalive done; other commands open |
-| **Transport plane** | TCP `8301` data / KISS framing | not started (format not yet observed) |
+| **Control plane** | TCP `8300` session command language (`WINLINK SESSION`, `CONNECT`, `ABORT`, `BW…`, …) | full published command set answered (`OK`/`WRONG`, `VERSION`); PAT starts and dials against it |
+| **Transport plane** | TCP `8301` data: a plain byte stream, no framing; queue length reported as `BUFFER n` on `8300` | port served, bytes queued and reported |
 | **Session** | Callsign hashing, bandwidth negotiation, retry cycles, connect/ACK/NACK state machine | retry cycle of an unanswered call done; the rest open |
 | **PHY** | Speed levels, scrambling, FEC, interleaving, pilots, modulation (FSK, BPSK/QPSK/8PSK, 16/32QAM), OFDM | frame structure done for all but QAM; scrambling, symbol shape, sync, preamble and headers open |
 | **Audio** | ALSA capture/playback, PTT (CAT / VOX / GPIO) | not started |
 
-Each layer is testable in isolation. The command and KISS planes can be
+Each layer is testable in isolation. The command and data planes can be
 verified against real clients long before the DSP exists; each PHY construct
 — cyclic prefix length, subcarrier spacing, per-level frame maps — is stated
 as a checkable assertion that a recording either confirms or refutes.
@@ -120,19 +120,23 @@ kept improving it for years. That deserves explicit respect:
 
 ## Usage
 
-What runs today — the command channel, without radio:
+What runs today — the command and data ports, without radio:
 
 ```sh
-cargo run -- --bind 127.0.0.1:8300
+cargo run -- --bind 127.0.0.1:8300           # data port on 8301 (see --help)
 # in another terminal: a call that is never answered, with the original's timing
 printf 'CONNECT N0CALL N1CALL\r' | nc 127.0.0.1 8300
 ```
 
+PAT can be pointed at it as at the original (`"varahf": {"addr": "127.0.0.1:8300"}`): it
+starts, queries the version and dials; with no radio yet, the call goes unanswered and PAT
+reports a connect timeout after the usual 15 attempts.
+
 The test suite:
 
 ```sh
-cargo test                                   # self-contained
-VARA_DIR=/path/to/installed/VARA cargo test  # also checks the real table files
+cargo test                                   # self-contained; real-file tests show as ignored
+VARA_DIR=/path/to/installed/VARA cargo test -- --include-ignored   # also checks the real table files
 ```
 
 Planned shape once audio exists:
@@ -156,9 +160,11 @@ Done:
 - **OFDM** — modulation and demodulation at 48 kHz, frame pilot maps
   (`src/fft.rs`, `src/ofdm.rs`).
 - **FSK** — hopped tone sequence (`src/fsk.rs`).
-- **Command channel** — line codec, unanswered-call state machine with the
-  original's timing, TCP server and binary (`src/control.rs`,
-  `src/session.rs`, `src/server.rs`).
+- **Command channel** — line codec, the full published command set (`OK`/`WRONG`,
+  `VERSION`, `MYCALL`, `LISTEN`, `P2P SESSION`, …), unanswered-call state machine with the
+  original's timing (`src/control.rs`, `src/session.rs`).
+- **Data port** — 8301 served next to 8300, bytes queued and reported as `BUFFER`
+  (`src/server.rs`).
 
 Next:
 
@@ -166,8 +172,8 @@ Next:
 2. **Receiver** — turbo decoder, demodulators, then synchronisation.
 3. **Preamble, frame headers, session protocol** — these need recordings of
    the original on the air; they are what makes real interoperability.
-4. **Data port 8301 and the remaining commands**, from captures of a
-   successful session.
+4. **Session over the air**: `CONNECTED`, data transfer and `BUFFER` draining, once
+   frames can be received.
 5. **Audio + PTT**, packaging for Raspberry Pi / Debian, headless init script.
 
 Open points are listed, with what would settle them, at the end of
@@ -183,7 +189,7 @@ documentation improvements.
 doc/protocol.md   protocol description; every observation names the test that pins it
 doc/glossary.md   project and radio terms
 src/              implementation, one module per layer
-tests/            tests per module; real-file tests run when VARA_DIR is set
+tests/            tests per module; real-file tests are ignored unless VARA_DIR is set and --include-ignored given
 ```
 
 ## Acknowledgements

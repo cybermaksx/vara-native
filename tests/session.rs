@@ -2,8 +2,9 @@
 //! (Winlink Express <-> VARA HF 4.9.0). Times are seconds after VARA's reply to CONNECT.
 
 use std::time::Duration;
-use vara_native::control::{Command, Event};
-use vara_native::session::{Session, Timings, TimingsError};
+use vara_native::control::{Command, Compression, Event};
+use vara_native::dat::Bandwidth;
+use vara_native::session::{Session, SessionKind, Settings, Timings, TimingsError, VERSION};
 
 /// TCP and OS scheduling jitter in the captures; not a model parameter.
 const TOLERANCE: f64 = 0.050;
@@ -151,11 +152,101 @@ fn no_keepalive_during_a_call() {
     assert!(fired.iter().all(|(_, e)| !e.contains(&Event::IAmAlive)), "{fired:?}");
 }
 
-// Assumption until a capture shows VARA's answer (its strings include WRONG).
+// The published command list: "WRONG<cr> Wrong command".
 #[test]
-fn unknown_commands_get_no_reply() {
+fn unknown_commands_are_answered_wrong() {
     let mut s = Session::new(Timings::observed(), at(0.0)).unwrap();
-    assert!(s.on_command(at(0.0), Command::Unknown("MYCALL N0CALL".into())).is_empty());
+    assert_eq!(s.on_command(at(0.0), Command::Unknown("HELLO".into())), [Event::Wrong]);
+}
+
+// What PAT sends after opening both ports, then its VERSION query. PAT waits for the VERSION
+// line (or WRONG) forever, so it must come.
+#[test]
+fn pat_startup_sequence_is_answered() {
+    let mut s = Session::new(Timings::observed(), at(0.0)).unwrap();
+    for line in ["PUBLIC ON", "CWID ON", "COMPRESSION TEXT", "MYCALL N0CALL", "LISTEN OFF", "BW2300"] {
+        assert_eq!(s.on_command(at(0.0), Command::parse(line)), [Event::Ok], "{line}");
+    }
+    assert_eq!(s.on_command(at(0.0), Command::Version), [Event::Version(VERSION.into())]);
+    let set = s.settings();
+    assert_eq!(set.mycalls, ["N0CALL"]);
+    assert!(set.public && set.cwid && !set.listen);
+    assert_eq!(set.compression, Compression::Text);
+}
+
+#[test]
+fn settings_follow_commands() {
+    let mut s = Session::new(Timings::observed(), at(0.0)).unwrap();
+    assert_eq!(*s.settings(), Settings::default());
+    s.on_command(at(0.0), Command::P2pSession);
+    s.on_command(at(0.0), Command::Bandwidth(Bandwidth::Hz500));
+    s.on_command(at(0.0), Command::Chat(true));
+    let set = s.settings();
+    assert_eq!(set.kind, SessionKind::P2p);
+    assert_eq!(set.bandwidth, Bandwidth::Hz500);
+    assert!(set.chat && set.listen, "CHAT ON includes LISTEN ON");
+    s.on_command(at(0.0), Command::WinlinkSession);
+    assert_eq!(s.settings().kind, SessionKind::Winlink);
+}
+
+#[test]
+fn second_connect_during_a_call_is_wrong() {
+    let mut s = Session::new(Timings::observed(), at(0.0)).unwrap();
+    s.on_command(at(0.0), connect());
+    assert_eq!(s.on_command(at(0.5), connect()), [Event::Wrong]);
+}
+
+// PAT cancels a dial with DISCONNECT; it ends the call like ABORT.
+#[test]
+fn disconnect_cancels_a_call() {
+    let mut s = Session::new(Timings::observed(), at(0.0)).unwrap();
+    s.on_command(at(0.0), connect());
+    assert_eq!(s.on_command(at(0.5), Command::Disconnect), [Event::Ok]);
+    let seq: Vec<Event> = run_until(&mut s, 10.0).into_iter().flat_map(|(_, e)| e).collect();
+    assert_eq!(seq, [Event::PttOff, Event::Disconnected, Event::BusyOff]);
+}
+
+#[test]
+fn disconnect_when_idle_is_ok() {
+    let mut s = Session::new(Timings::observed(), at(0.0)).unwrap();
+    assert_eq!(s.on_command(at(0.0), Command::Disconnect), [Event::Ok]);
+    assert!(s.is_idle());
+}
+
+// The P2P retry cycle is 0.6 s longer than the Winlink one (4.6 s against 4.0 s in the list).
+#[test]
+fn p2p_session_listens_longer_between_attempts() {
+    let mut s = Session::new(Timings::observed(), at(0.0)).unwrap();
+    s.on_command(at(0.0), Command::P2pSession);
+    s.on_command(at(0.0), connect());
+    let ons: Vec<f64> =
+        run_until(&mut s, DISCONNECTED + 20.0).into_iter().filter(|(_, e)| e.contains(&Event::PttOn)).map(|(t, _)| t).collect();
+    assert_eq!(ons.len(), 14);
+    assert_near(ons[0], PTT_ON[1] + 0.6, "second PTT ON");
+    for (i, &t) in ons.iter().enumerate() {
+        assert_near(t, PTT_ON[i + 1] + 0.6 * (i + 1) as f64, &format!("PTT ON {}", i + 2));
+    }
+}
+
+#[test]
+fn data_is_queued_and_reported() {
+    let mut s = Session::new(Timings::observed(), at(0.0)).unwrap();
+    assert_eq!(s.on_data(at(0.0), b"hello"), [Event::Buffer(5)]);
+    assert_eq!(s.on_data(at(0.0), b" world"), [Event::Buffer(11)]);
+    assert!(s.on_data(at(0.0), b"").is_empty());
+    assert_eq!(s.buffered(), 11);
+}
+
+// Nothing reached the far end, so the queue is dropped when the call gives up.
+#[test]
+fn unanswered_call_drops_queued_data() {
+    let t = Timings { attempts: 1, ..Timings::observed() };
+    let mut s = Session::new(t, at(0.0)).unwrap();
+    s.on_command(at(0.0), connect());
+    s.on_data(at(0.1), b"queued");
+    let seq: Vec<Event> = run_until(&mut s, 10.0).into_iter().flat_map(|(_, e)| e).collect();
+    assert_eq!(seq, [Event::PttOff, Event::Disconnected, Event::BusyOff, Event::Buffer(0)]);
+    assert_eq!(s.buffered(), 0);
 }
 
 #[test]

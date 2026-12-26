@@ -101,19 +101,21 @@ fn only_500_has_extra_block() {
 }
 
 #[test]
+#[ignore = "reads the real VARA table files: set VARA_DIR and run cargo test -- --include-ignored"]
 fn real_files_have_vara_crcs() {
     let expected = [(Bandwidth::Hz500, 0x1B72), (Bandwidth::Hz2300, 0xFBAC), (Bandwidth::Hz2750, 0x3DB1)];
     for (bw, crc) in expected {
-        let Some(f) = real(bw) else { return };
+        let Some(f) = real(bw) else { panic!("VARA_DIR is not set") };
         assert_eq!(crc16(&f[..crc_offset(bw) - 1]), crc);
         assert!(parse(bw, &f).is_ok());
     }
 }
 
 #[test]
+#[ignore = "reads the real VARA table files: set VARA_DIR and run cargo test -- --include-ignored"]
 fn real_files_start_with_two_permutations() {
     for bw in ALL {
-        let Some(f) = real(bw) else { return };
+        let Some(f) = real(bw) else { panic!("VARA_DIR is not set") };
         let w = parse(bw, &f).unwrap().words;
         assert!(is_permutation(&w[..300]), "{bw:?}: first 300 words");
         assert!(is_permutation(&w[300..396]), "{bw:?}: next 96 words");

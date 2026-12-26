@@ -195,6 +195,7 @@ documentation improvements.
 ```text
 doc/protocol.md   protocol description; every observation names the test that pins it
 doc/receiver.md   receive chain and measured bit error rates
+doc/air-format-research.md  public sources on the original's air format, and a recording plan
 doc/glossary.md   project and radio terms
 src/              implementation, one module per layer
 tests/            tests per module; real-file tests are ignored unless VARA_DIR is set and --include-ignored given
